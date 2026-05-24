@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Интерактивный Опрос</title>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-gradient: radial-gradient(at 0% 0%, #e8f5e9 0px, transparent 50%), 
+                           radial-gradient(at 50% 0%, #e0f2fe 0px, transparent 50%), 
+                           radial-gradient(at 100% 0%, #fffbeb 0px, transparent 50%), 
+                           #f1f5f9;
+            --text-color: #1e293b;
+            --accent-green: #22c55e;
+            --accent-red: #ef4444;
+            --neon-blue: #00f0ff;
+        }
+        
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: var(--bg-gradient);
+            font-family: 'Montserrat', sans-serif;
+            color: var(--text-color);
+            touch-action: none;
+        }
+
+        #app {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+        }
+
+        /* Инструкция */
+        .instruction {
+            position: absolute;
+            top: 30px;
+            text-align: center;
+            font-size: 1.1rem;
+            font-weight: 600;
+            color: #64748b;
+            background: rgba(255, 255, 255, 0.75);
+            padding: 12px 24px;
+            border-radius: 50px;
+            backdrop-filter: blur(8px);
+            box-shadow: 0 4px 20px rgba(0,0,0,0.05);
+            z-index: 10;
+            border: 1px solid rgba(255,255,255,0.8);
+        }
+        .instruction span {
+            color: var(--accent-red);
+            font-weight: 800;
+        }
+        .instruction span.yes {
+            color: var(--accent-green);
+        }
+
+        /* Контейнер комара */
+        .mosquito-wrapper {
+            position: absolute;
+            width: 320px;
+            height: 380px;
+            cursor: grab;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 5;
+        }
+
+        .mosquito-wrapper:active {
+            cursor: grabbing;
+        }
+
+        /* SVG-комар */
+        .mosquito-svg {
+            width: 130px;
+            height: 130px;
+            transition: transform 0.1s;
+            filter: drop-shadow(0 15px 20px rgba(0,0,0,0.25));
+            z-index: 2;
+        }
+
+        @keyframes buzz {
+            0% { transform: translate(0, 0) rotate(0deg); }
+            25% { transform: translate(-2px, 4px) rotate(-1deg); }
+            50% { transform: translate(3px, -2px) rotate(1deg); }
+            75% { transform: translate(-4px, -1px) rotate(-1deg); }
+            100% { transform: translate(0, 0) rotate(0deg); }
+        }
+
+        .buzzing .mosquito-svg {
+            animation: buzz 0.12s infinite alternate;
+        }
+
+        /* Крылья */
+        @keyframes wing-flap-left {
+            0% { transform: scaleY(1) rotate(15deg); }
+            100% { transform: scaleY(0.15) rotate(35deg); }
+        }
+        @keyframes wing-flap-right {
+            0% { transform: scaleY(1) rotate(-15deg); }
+            100% { transform: scaleY(0.15) rotate(-35deg); }
+        }
+        .wing-left {
+            transform-origin: 38px 32px;
+            animation: wing-flap-left 0.04s infinite alternate;
+        }
+        .wing-right {
+            transform-origin: 62px 32px;
+            animation: wing-flap-right 0.04s infinite alternate;
+        }
+
+        /* Крупный стабильный плакат (текст всегда отлично читается) */
+        .poster {
+            background: rgba(255, 255, 255, 0.85);
+            color: var(--text-color);
+            padding: 24px;
+            border-radius: 24px;
+            backdrop-filter: blur(12px);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.08), 
+                        inset 0 0 0 1px rgba(255, 255, 255, 0.6);
+            text-align: center;
+            font-weight: 600;
+            font-size: 1.25rem;
+            line-height: 1.4;
+            width: 320px;
+            min-height: 130px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            margin-top: -15px;
+            border-bottom: 5px solid #cbd5e1;
+            pointer-events: none;
+            transition: border-color 0.3s, background 0.3s;
+            z-index: 1;
+        }
+
+        /* ================= ДИНАМИЧЕСКАЯ АННИГИЛЯЦИЯ ================= */
+        
+        /* Вспышка на весь экран */
+        .annihilation-flash {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(circle, #ffffff 10%, var(--neon-blue) 100%);
+            z-index: 15;
+            pointer-events: none;
+            opacity: 0;
+            animation: screen-flash-anim 0.6s ease-out forwards;
+        }
+
+        @keyframes screen-flash-anim {
+            0% { opacity: 0; }
+            15% { opacity: 0.9; }
+            100% { opacity: 0; }
+        }
+
+        /* Ускоренный распад самого комара (0.8 секунды) */
+        .disintegrating .mosquito-svg {
+            animation: disintegrate-anim 0.8s cubic-bezier(0.1, 1, 0.1, 1) forwards !important;
+        }
+
+        @keyframes disintegrate-anim {
+            0% {
+                transform: scale(var(--start-scale, 1));
+                filter: brightness(1) drop-shadow(0 0 0 transparent);
+            }
+            15% {
+                transform: scale(1.4, 0.6);
+                filter: brightness(20) drop-shadow(0 0 30px var(--neon-blue));
+            }
+            100% {
+                transform: scale(0) rotate(270deg);
+                filter: brightness(50) drop-shadow(0 0 50px var(--neon-blue));
+                opacity: 0;
+            }
+        }
+
+        /* Ускоренный уход плаката (0.8 секунды) */
+        .disintegrating .poster {
+            animation: poster-dissolve-anim 0.8s cubic-bezier(0.1, 1, 0.1, 1) forwards !important;
+        }
+
+        @keyframes poster-dissolve-anim {
+            0% { transform: scale(1); opacity: 1; filter: blur(0); }
+            20% { transform: scale(1.05) translateY(-5px); filter: brightness(1.3) blur(2px); }
+            100% { transform: scale(0.3) translateY(120px); opacity: 0; filter: blur(20px); }
+        }
+
+        /* Круговая квантовая волна */
+        .shockwave-ring {
+            position: absolute;
+            border: 8px solid var(--neon-blue);
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 8;
+            box-shadow: 0 0 40px var(--neon-blue), inset 0 0 40px var(--neon-blue);
+            transform: translate(-50%, -50%);
+            animation: ring-expand 1.2s cubic-bezier(0.05, 0.9, 0.1, 1) forwards;
+        }
+
+        @keyframes ring-expand {
+            0% { width: 10px; height: 10px; opacity: 1; border-width: 12px; }
+            100% { width: 800px; height: 800px; opacity: 0; border-width: 1px; }
+        }
+
+        /* ЭНЕРГЕТИЧЕСКИЕ ИСКРЫ (Разлетаются медленно и плавно) */
+        .energy-spark {
+            position: absolute;
+            pointer-events: none;
+            z-index: 4; /* Находятся под новым прилетающим комаром */
+            background: var(--color);
+            border: 2px solid rgba(0, 0, 0, 0.15);
+            box-shadow: 0 0 20px var(--color), 
+                        0 0 8px #ffffff,
+                        0 10px 15px rgba(0, 0, 0, 0.15);
+            animation: spark-fly var(--duration) cubic-bezier(0.05, 0.9, 0.1, 1) forwards;
+        }
+
+        @keyframes spark-fly {
+            0% {
+                transform: translate(0, 0) scale(1.8);
+                opacity: 1;
+            }
+            100% {
+                transform: translate(var(--tx), var(--ty)) scale(0);
+                opacity: 0;
+            }
+        }
+
+        /* ================= КОНЕЦ АННИГИЛЯЦИИ ================= */
+
+        /* Экран результатов */
+        .results-screen {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 30px;
+            max-width: 550px;
+            animation: zoomIn 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+            z-index: 2;
+        }
+
+        .results-screen h2 {
+            font-size: 2.2rem;
+            margin-bottom: 10px;
+            font-weight: 800;
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .results-screen p {
+            font-size: 1.05rem;
+            line-height: 1.6;
+            color: #4b5563;
+            margin-bottom: 25px;
+        }
+
+        /* Объемная промо-карта Сбера */
+        .sber-card-container {
+            perspective: 1000px;
+            margin: 20px 0;
+        }
+
+        .sber-card-3d {
+            width: 340px;
+            height: 210px;
+            background: linear-gradient(135deg, #0f9b58 0%, #0a6c3f 50%, #022e1b 100%);
+            border-radius: 18px;
+            padding: 24px;
+            text-align: left;
+            position: relative;
+            color: white;
+            box-shadow: 0 25px 50px -12px rgba(10, 108, 63, 0.4),
+                        inset 0 1px 1px rgba(255,255,255,0.3);
+            transform: rotateX(15deg) rotateY(-10deg);
+            transition: transform 0.5s ease;
+        }
+
+        .sber-card-3d:hover {
+            transform: rotateX(5deg) rotateY(-5deg);
+        }
+
+        .card-logo {
+            font-weight: 800;
+            font-size: 1.4rem;
+            letter-spacing: -1px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .card-logo span {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            background: #22c55e;
+            border-radius: 50%;
+        }
+
+        .card-chip {
+            width: 40px;
+            height: 30px;
+            background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+            border-radius: 6px;
+            margin-top: 25px;
+            box-shadow: inset 0 1px 2px rgba(255,255,255,0.4);
+        }
+
+        .card-number {
+            font-size: 1.15rem;
+            letter-spacing: 2px;
+            margin-top: 20px;
+            font-family: monospace;
+            opacity: 0.9;
+        }
+
+        .card-footer {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            margin-top: 15px;
+        }
+
+        .card-holder {
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            opacity: 0.7;
+        }
+
+        .card-meta {
+            font-size: 0.9rem;
+            font-weight: bold;
+            color: #22c55e;
+            background: rgba(255,255,255,0.1);
+            padding: 4px 10px;
+            border-radius: 20px;
+            white-space: nowrap;
+        }
+
+        .sber-btn {
+            background-color: #22c55e;
+            color: white;
+            border: none;
+            padding: 14px 35px;
+            font-size: 1.1rem;
+            font-weight: 600;
+            border-radius: 50px;
+            cursor: pointer;
+            margin-top: 25px;
+            box-shadow: 0 10px 25px rgba(34, 197, 94, 0.3);
+            transition: transform 0.2s, background-color 0.2s;
+        }
+        .sber-btn:hover {
+            background-color: #16a34a;
+        }
+        .sber-btn:active {
+            transform: scale(0.96);
+        }
+
+        @keyframes zoomIn {
+            from { opacity: 0; transform: scale(0.9) translateY(20px); }
+            to { opacity: 1; transform: scale(1) translateY(0); }
+        }
+
+        /* Тряска экрана */
+        .shake {
+            animation: screen-shake 0.3s cubic-bezier(.36,.07,.19,.97) both;
+        }
+        @keyframes screen-shake {
+            10%, 90% { transform: translate3d(-3px, 1px, 0); }
+            20%, 80% { transform: translate3d(5px, -2px, 0); }
+            30%, 50%, 70% { transform: translate3d(-8px, -1px, 0); }
+            40%, 60% { transform: translate3d(8px, 2px, 0); }
+        }
+    </style>
+</head>
+<body>
+
+<div id="app">
+    <div class="instruction" id="instruction">
+        Прихлопни (Клик) — <span class="yes">ДА</span> &nbsp;&nbsp;|&nbsp;&nbsp; Смахни резко (Жест) — <span>НЕТ</span>
+    </div>
+
+    <!-- Комар -->
+    <div id="mosquito-container" class="mosquito-wrapper buzzing" style="display: none;">
+        <svg class="mosquito-svg" viewBox="0 0 100 100">
+            <defs>
+                <radialGradient id="bodyGrad" cx="50%" cy="40%" r="50%">
+                    <stop offset="0%" stop-color="#556b2f"/>
+                    <stop offset="70%" stop-color="#2e3b15"/>
+                    <stop offset="100%" stop-color="#141a09"/>
+                </radialGradient>
+                <radialGradient id="eyeGrad" cx="35%" cy="35%" r="60%">
+                    <stop offset="0%" stop-color="#ff9ff3"/>
+                    <stop offset="60%" stop-color="#ff4757"/>
+                    <stop offset="100%" stop-color="#b3001b"/>
+                </radialGradient>
+                <linearGradient id="wingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="rgba(255,255,255,0.8)"/>
+                    <stop offset="100%" stop-color="rgba(186,230,253,0.3)"/>
+                </linearGradient>
+            </defs>
+            
+            <!-- ТЕЛО -->
+            <ellipse cx="50" cy="42" rx="14" ry="20" fill="url(#bodyGrad)"/>
+            
+            <!-- ПОЛОСКИ -->
+            <path d="M 38 34 Q 50 37 62 34" fill="none" stroke="#a3e635" stroke-width="2" opacity="0.6"/>
+            <path d="M 36 42 Q 50 45 64 42" fill="none" stroke="#a3e635" stroke-width="2" opacity="0.6"/>
+            <path d="M 38 50 Q 50 53 62 50" fill="none" stroke="#a3e635" stroke-width="2" opacity="0.6"/>
+            
+            <!-- КРЫЛЬЯ -->
+            <ellipse class="wing-left" cx="24" cy="32" rx="20" ry="8" fill="url(#wingGrad)" stroke="#1c240c" stroke-width="2"/>
+            <ellipse class="wing-right" cx="76" cy="32" rx="20" ry="8" fill="url(#wingGrad)" stroke="#1c240c" stroke-width="2"/>
+            
+            <!-- ЛАПЫ -->
+            <path d="M 38 32 Q 15 25 10 8" fill="none" stroke="#1c240c" stroke-width="2.5" stroke-linecap="round"/>
+            <path d="M 62 32 Q 85 25 90 8" fill="none" stroke="#1c240c" stroke-width="2.5" stroke-linecap="round"/>
+            <path d="M 37 42 Q 10 40 5 22" fill="none" stroke="#1c240c" stroke-width="2.5" stroke-linecap="round"/>
+            <path d="M 63 42 Q 90 40 95 22" fill="none" stroke="#1c240c" stroke-width="2.5" stroke-linecap="round"/>
+
+            <!-- ГЛАЗА И ГОЛОВА -->
+            <circle cx="42" cy="62" r="6" fill="url(#eyeGrad)"/>
+            <circle cx="40" cy="60" r="1.5" fill="#fff"/>
+            <circle cx="58" cy="62" r="6" fill="url(#eyeGrad)"/>
+            <circle cx="56" cy="60" r="1.5" fill="#fff"/>
+            
+            <!-- ХОБОТОК -->
+            <path d="M 50 68 L 50 82" stroke="#141a09" stroke-width="3.5" stroke-linecap="round"/>
+
+            <!-- ПЕРЕДНИЕ ЛАПЫ -->
+            <path d="M 38 58 Q 20 75 35 100" fill="none" stroke="#1c240c" stroke-width="3" stroke-linecap="round"/>
+            <path d="M 62 58 Q 80 75 65 100" fill="none" stroke="#1c240c" stroke-width="3" stroke-linecap="round"/>
+        </svg>
+        
+        <div class="poster" id="question-text">Вопрос...</div>
+    </div>
+
+    <!-- Результаты -->
+    <div class="results-screen" id="results-screen">
+        <h2 id="result-title">Опрос завершен!</h2>
+        <p id="result-text">Вы отлично справляетесь с назойливыми финансовыми вопросами.</p>
+        
+        <!-- 3D промо-карта -->
+        <div class="sber-card-container">
+            <div class="sber-card-3d">
+                <div class="card-logo"><span></span> СберБанк</div>
+                <div class="card-chip"></div>
+                <div class="card-number">•••• •••• •••• 5555</div>
+                <div class="card-footer">
+                    <div class="card-holder">Кредитная СберКарта</div>
+                    <div class="card-meta">120 дней без&nbsp;%</div>
+                </div>
+            </div>
+        </div>
+
+        <button class="sber-btn" onclick="location.reload()">Пройти заново</button>
+    </div>
+</div>
+
+<script>
+    const questions = [
+        { id: 1, text: "Планируете крупную покупку в ближайшее время?" },
+        { id: 2, text: "Вам нравится переплачивать по скрытым процентам?" },
+        { id: 3, text: "Бывает ли, что не хватает немного денег до зарплаты?" },
+        { id: 4, text: "Хотели бы получать кэшбэк бонусами за обычные покупки?" },
+        { id: 5, text: "Вам нужна Кредитная СберКарта со 120 днями без процентов?" }, // Сбер
+        { id: 6, text: "Считаете, что обслуживание карты должно стоить 0 рублей?" }
+    ];
+
+    let currentIdx = 0;
+    const answers = [];
+
+    const container = document.getElementById('mosquito-container');
+    const questionText = document.getElementById('question-text');
+    const resultsScreen = document.getElementById('results-screen');
+    const instruction = document.getElementById('instruction');
+
+    let isPointerDown = false;
+    let startX = 0;
+    let startY = 0;
+    let startTime = 0;
+
+    function initQuestion() {
+        if (currentIdx >= questions.length) {
+            showResults();
+            return;
+        }
+
+        const q = questions[currentIdx];
+        questionText.innerText = q.text;
+
+        if (q.id === 5) {
+            questionText.style.borderBottomColor = '#22c55e';
+            questionText.style.background = 'rgba(240, 253, 244, 0.9)';
+        } else {
+            questionText.style.borderBottomColor = '#94a3b8';
+            questionText.style.background = 'rgba(255, 255, 255, 0.85)';
+        }
+
+        // Рандомизируем размер ТОЛЬКО самого комара (плакат с текстом всегда 100% масштаба и отлично читается)
+        const mosquitoScale = 0.95 + Math.random() * 0.35; // от 0.95 до 1.3
+        const hue = Math.floor(Math.random() * 360);
+        
+        const mosquitoSvg = container.querySelector('.mosquito-svg');
+        mosquitoSvg.style.transform = `scale(${mosquitoScale})`;
+        mosquitoSvg.style.filter = `hue-rotate(${hue}deg) drop-shadow(0 15px 20px rgba(0,0,0,0.25))`;
+        
+        // Для корректной анимации аннигиляции передаем текущий масштаб комара в CSS
+        container.style.setProperty('--start-scale', mosquitoScale);
+
+        container.classList.remove('disintegrating');
+        container.classList.add('buzzing');
+        container.style.display = 'flex';
+        container.style.opacity = '0';
+        
+        let entryX = (Math.random() > 0.5 ? 1 : -1) * (window.innerWidth / 2 + 200);
+        let entryY = (Math.random() - 0.5) * 200;
+        
+        // Сам контейнер плаката всегда в масштабе 1, убираем риск мелкого текста
+        container.style.transform = `translate(${entryX}px, ${entryY}px) scale(0)`;
+        
+        setTimeout(() => {
+            container.style.transition = 'transform 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.2), opacity 0.4s';
+            container.style.transform = `translate(0px, 0px) scale(1)`;
+            container.style.opacity = '1';
+        }, 50);
+
+        setTimeout(() => {
+            container.style.transition = 'none';
+        }, 700);
+    }
+
+    // Жесты и тачскрин
+    container.addEventListener('pointerdown', (e) => {
+        isPointerDown = true;
+        startX = e.clientX;
+        startY = e.clientY;
+        startTime = Date.now();
+        e.preventDefault();
+    });
+
+    window.addEventListener('pointermove', (e) => {
+        if (!isPointerDown) return;
+        const diffX = e.clientX - startX;
+        const diffY = e.clientY - startY;
+        container.style.transform = `translate(${diffX}px, ${diffY}px)`;
+    });
+
+    window.addEventListener('pointerup', (e) => {
+        if (!isPointerDown) return;
+        isPointerDown = false;
+
+        const diffX = e.clientX - startX;
+        const diffY = e.clientY - startY;
+        const distance = Math.hypot(diffX, diffY);
+        const duration = Date.now() - startTime;
+
+        if (distance > 70 && duration < 300) {
+            handleSwipe(diffX, diffY);
+        } else {
+            // Порог 40px гарантирует срабатывание на тачскрине
+            if (distance < 40) {
+                const rect = container.getBoundingClientRect();
+                const centerX = rect.left + rect.width / 2;
+                const centerY = rect.top + rect.height / 2 - 40;
+                handleAnnihilation(centerX, centerY);
+            } else {
+                container.style.transition = 'transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1)';
+                container.style.transform = `translate(0px, 0px)`;
+                setTimeout(() => { container.style.transition = 'none'; }, 300);
+            }
+        }
+    });
+
+    // Смахивание (Нет)
+    function handleSwipe(vx, vy) {
+        answers.push({ qId: questions[currentIdx].id, answer: 'no' });
+        
+        const angle = Math.atan2(vy, vx);
+        const exitDist = Math.max(window.innerWidth, window.innerHeight);
+        const exitX = Math.cos(angle) * exitDist;
+        const exitY = Math.sin(angle) * exitDist;
+
+        container.style.transition = 'transform 0.45s cubic-bezier(0.25, 1, 0.5, 1), opacity 0.3s';
+        container.style.transform = `translate(${exitX}px, ${exitY}px) scale(0.4) rotate(${angle * 57.29}deg)`;
+        container.style.opacity = '0';
+
+        currentIdx++;
+        setTimeout(initQuestion, 450);
+    }
+
+    // АННИГИЛЯЦИЯ КОМАРА (Да)
+    function handleAnnihilation(centerX, centerY) {
+        answers.push({ qId: questions[currentIdx].id, answer: 'yes' });
+
+        // Вспышка на весь экран (время жизни 0.8s)
+        const flash = document.createElement('div');
+        flash.className = 'annihilation-flash';
+        document.getElementById('app').appendChild(flash);
+        setTimeout(() => flash.remove(), 800);
+
+        // Встряска экрана
+        document.body.classList.add('shake');
+        setTimeout(() => document.body.classList.remove('shake'), 300);
+
+        // Круговая волна (время жизни 1.6s)
+        const ring = document.createElement('div');
+        ring.className = 'shockwave-ring';
+        ring.style.left = `${centerX}px`;
+        ring.style.top = `${centerY}px`;
+        document.getElementById('app').appendChild(ring);
+        setTimeout(() => ring.remove(), 1600);
+
+        // Медленные и заметные квантовые искры распада (90 штук, живут до 2.6 секунд в фоне)
+        const sparkCount = 90;
+        const colors = ['#00f0ff', '#e0f2fe', '#d946ef', '#f43f5e', '#a3e635'];
+
+        for (let i = 0; i < sparkCount; i++) {
+            const spark = document.createElement('div');
+            spark.className = 'energy-spark';
+            
+            const angle = Math.random() * Math.PI * 2;
+            const velocity = 120 + Math.random() * 260; 
+            const size = 10 + Math.random() * 20; 
+            const durationSec = 1.8 + Math.random() * 0.8; // Медленный дрейф (1.8с - 2.6с)
+            
+            spark.style.setProperty('--tx', `${Math.cos(angle) * velocity}px`);
+            spark.style.setProperty('--ty', `${Math.sin(angle) * velocity}px`);
+            spark.style.setProperty('--duration', `${durationSec}s`);
+            spark.style.setProperty('--color', colors[Math.floor(Math.random() * colors.length)]);
+            
+            spark.style.width = `${size}px`;
+            spark.style.height = `${size}px`;
+            spark.style.left = `${centerX - size/2}px`;
+            spark.style.top = `${centerY - size/2}px`;
+
+            const r1 = 30 + Math.random() * 40;
+            const r2 = 30 + Math.random() * 40;
+            const r3 = 30 + Math.random() * 40;
+            const r4 = 30 + Math.random() * 40;
+            spark.style.borderRadius = `${r1}% ${100-r1}% ${r2}% ${100-r2}% / ${r3}% ${r4}% ${100-r4}% ${100-r3}%`;
+
+            // Добавляем частицу напрямую в #app, чтобы она парила независимо от контейнера комара
+            document.getElementById('app').appendChild(spark);
+            
+            setTimeout(() => spark.remove(), durationSec * 1000);
+        }
+
+        // Запуск анимации дезинтеграции элементов текущего комара и плаката (длится всего 0.8с)
+        container.style.pointerEvents = 'none';
+        container.classList.remove('buzzing');
+        container.classList.add('disintegrating');
+        
+        currentIdx++;
+
+        // Пауза перед прилетом нового комара сокращена до 950 мс. 
+        // Старый комар уже полностью испарился, а его искры всё ещё плавно летают на фоне прилета нового!
+        setTimeout(() => {
+            container.style.pointerEvents = 'auto';
+            container.style.opacity = '0';
+            
+            // Быстрый сброс деформаций для чистого влета следующего элемента
+            container.classList.remove('disintegrating');
+            container.querySelector('.mosquito-svg').style.transform = 'scale(1)';
+            container.querySelector('.poster').style.transform = 'none';
+            container.querySelector('.poster').style.transition = 'none';
+            
+            initQuestion();
+        }, 950);
+    }
+
+    function showResults() {
+        container.style.display = 'none';
+        instruction.style.display = 'none';
+        resultsScreen.style.display = 'flex';
+
+        const sberAnswer = answers.find(a => a.qId === 5);
+        const resultTitle = document.getElementById('result-title');
+        const resultText = document.getElementById('result-text');
+
+        if (sberAnswer && sberAnswer.answer === 'yes') {
+            resultTitle.innerText = "Идеальный выбор!";
+            resultText.innerText = "Вы отлично ориентируетесь в выгодах. Кредитная СберКарта предлагает честные 120 дней льготного периода без скрытых комиссий.";
+        } else {
+            resultTitle.innerText = "Все вопросы смахнуты!";
+            resultText.innerText = "Вы лихо избавились от всех назойливых вопросов. И всё же присмотритесь к СберКарте — бесплатное обслуживание и честный лимит без процентов могут сильно выручить в нужный момент.";
+        }
+    }
+
+    initQuestion();
+</script>
+</body>
+</html>
